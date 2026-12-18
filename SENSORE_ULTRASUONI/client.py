@@ -2,11 +2,11 @@ import socket
 import threading
 from pynput import keyboard
 
-IP_PORT = ("192.168.0.215", 10000)  # ip alphabot
+IP_PORT = ("192.168.0.175", 10000)  # ip alphabot
 
 COMANDI = {"w": "W", "s": "S", "a": "A", "d": "D"}
 
-tasto_attivo = None #per capire se in quel istante è schiacciato un tasto
+tasto_attivo = None  # per capire se in quell'istante e schiacciato un tasto
 
 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # invia subito, senza attese
@@ -14,8 +14,9 @@ s.connect(IP_PORT)
 print("Connessione effettuata!")
 print("Tieni premuto W, S, A, D per muoverti. ESC per uscire.")
 
+
 def ascolta_robot():
-    # riceve la distanza dal robot e la mostra
+    # riceve lo stato dei sensori dal robot e lo mostra
     buffer = ""
     while True:
         try:
@@ -27,11 +28,15 @@ def ascolta_robot():
         buffer += datas.decode()
         while "\n" in buffer:
             riga, buffer = buffer.split("\n", 1)
-            if riga.startswith("D:"):
-                print(f"Distanza: {riga[2:]} cm   ", end="\r")
+            if riga.startswith("O:") and len(riga) >= 4:
+                sx, dx = riga[2] == "1", riga[3] == "1"
+                print(f"Sinistro: {'OSTACOLO' if sx else 'libero  '} | "
+                      f"Destro: {'OSTACOLO' if dx else 'libero  '}", end="\r")
+
 
 def invia(msg):
     s.sendall((msg + "\n").encode())  # \n = fine comando
+
 
 def premuto(tasto):
     global tasto_attivo
@@ -41,6 +46,7 @@ def premuto(tasto):
     if c in COMANDI and tasto_attivo != c:
         tasto_attivo = c
         invia(COMANDI[c])
+
 
 def rilasciato(tasto):
     global tasto_attivo
@@ -54,11 +60,13 @@ def rilasciato(tasto):
         tasto_attivo = None
         invia("STOP")
 
+
 def main():
     threading.Thread(target=ascolta_robot, daemon=True).start()
     with keyboard.Listener(on_press=premuto, on_release=rilasciato) as listener:
         listener.join()
     s.close()
+
 
 if __name__ == "__main__":
     main()

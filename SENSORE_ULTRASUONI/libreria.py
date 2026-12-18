@@ -1,4 +1,3 @@
-import time
 import RPi.GPIO as GPIO
 
 
@@ -32,12 +31,11 @@ class AlphaBot:
         self.pwm_a.start(self._speed)
         self.pwm_b.start(self._speed)
 
-        # Sensore ultrasuoni (verifica i pin sullo schema del tuo modello)
-        self.TRIG = 22
-        self.ECHO = 27
-        GPIO.setup(self.TRIG, GPIO.OUT)
-        GPIO.setup(self.ECHO, GPIO.IN)
-        GPIO.output(self.TRIG, GPIO.LOW)
+        # Sensori infrarossi anti-ostacolo (BCM)
+        self.DL = 19   # sinistro
+        self.DR = 16   # destro
+        GPIO.setup(self.DL, GPIO.IN, GPIO.PUD_UP)
+        GPIO.setup(self.DR, GPIO.IN, GPIO.PUD_UP)
 
         self.stop()
 
@@ -87,23 +85,13 @@ class AlphaBot:
         GPIO.output(self.IN3, GPIO.LOW)
         GPIO.output(self.IN4, GPIO.LOW)
 
-    def distanza(self):
-        """Distanza in cm, oppure None se la lettura fallisce."""
-        GPIO.output(self.TRIG, GPIO.HIGH)
-        time.sleep(0.00001)              # impulso da 10 microsecondi
-        GPIO.output(self.TRIG, GPIO.LOW)
+    def ostacolo_sx(self):
+        """True se il sensore sinistro vede un ostacolo (pin a 0)."""
+        return GPIO.input(self.DL) == 0
 
-        inizio = time.time()
-        while GPIO.input(self.ECHO) == 0:
-            if time.time() - inizio > 0.03:
-                return None              # nessun eco
-        t0 = time.time()
-        while GPIO.input(self.ECHO) == 1:
-            if time.time() - t0 > 0.03:
-                return None
-        t1 = time.time()
-
-        return (t1 - t0) * 34300 / 2     # velocita del suono in cm/s, andata e ritorno
+    def ostacolo_dx(self):
+        """True se il sensore destro vede un ostacolo (pin a 0)."""
+        return GPIO.input(self.DR) == 0
 
     def cleanup(self):
         self.stop()

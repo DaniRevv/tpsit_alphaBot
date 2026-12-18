@@ -4,8 +4,8 @@ from libreria import AlphaBot
 
 IP_PORT = ("0.0.0.0", 10000)
 BUFFER_SIZE = 4096
-SOGLIA = 20         # cm: se va avanti e l'ostacolo e piu vicino, si ferma
-INTERVALLO = 0.2    # ogni quanti secondi manda la distanza al client
+INTERVALLO = 0.2    # ogni quanti secondi manda lo stato dei sensori al client
+
 
 def command_alphabot(a, c):
     if c == "W":
@@ -19,6 +19,7 @@ def command_alphabot(a, c):
     elif c == "STOP":
         a.stop()
 
+
 def main():
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # riavvio senza "Address already in use"
@@ -27,7 +28,7 @@ def main():
     print("Server in attesa di connessione...")
     connection, address = s.accept()
     connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    connection.settimeout(0.05)  # recv non blocca: cosi si puo leggere il sensore
+    connection.settimeout(0.05)  # recv non blocca: cosi si possono leggere i sensori
     print(f"Client connesso: {address}")
 
     alphabot = AlphaBot()
@@ -61,19 +62,22 @@ def main():
                     movimento = command
                 command_alphabot(alphabot, command)
 
-            # 2) sensore ultrasuoni
-            dist = alphabot.distanza()
-            if dist is not None:
-                if movimento == "W" and dist < SOGLIA:
-                    alphabot.stop()  # ostacolo davanti: si ferma da solo
-                    movimento = None
-                if time.time() - ultimo_invio > INTERVALLO:
-                    connection.sendall(f"D:{dist:.0f}\n".encode())
-                    ultimo_invio = time.time()
+            # 2) sensori infrarossi (letti a ogni giro, anche senza comandi)
+            sx = alphabot.ostacolo_sx()
+            dx = alphabot.ostacolo_dx()
+            if movimento == "W" and (sx or dx):
+                alphabot.stop()   # ostacolo davanti: si ferma da solo
+                movimento = None
+            if time.time() - ultimo_invio > INTERVALLO:
+                connection.sendall(f"O:{int(sx)}{int(dx)}\n".encode())
+                ultimo_invio = time.time()
+    except (ConnectionError, socket.timeout):
+        print("Connessione persa")
     finally:
         alphabot.cleanup()  # ferma sempre i motori, anche in caso di errore
         connection.close()
         s.close()
+
 
 if __name__ == "__main__":
     main()
